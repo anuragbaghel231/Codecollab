@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import Navbar from '../components/Navbar';
@@ -16,6 +16,7 @@ import {
   FiUser,
   FiShield,
   FiRefreshCw,
+  FiSearch,
 } from 'react-icons/fi';
 
 const Dashboard = () => {
@@ -24,6 +25,7 @@ const Dashboard = () => {
   const [invitations, setInvitations] = useState([]);
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
   const [error, setError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [actionMessage, setActionMessage] = useState({ text: '', type: '' });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -96,7 +98,6 @@ const Dashboard = () => {
       setProcessingInvId(invitationId);
       await api.post(`/invitations/${invitationId}/accept`);
       showNotification(`Joined workspace "${workspaceName}" successfully!`, 'success');
-      // Refresh both to reflect new membership and removed pending invite
       fetchInvitations();
       fetchWorkspaces();
     } catch (err) {
@@ -127,6 +128,18 @@ const Dashboard = () => {
     }
   };
 
+  // Filter workspaces based on search query
+  const filteredWorkspaces = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return workspaces;
+    return workspaces.filter(
+      (ws) =>
+        ws.name?.toLowerCase().includes(query) ||
+        ws.description?.toLowerCase().includes(query) ||
+        ws.owner?.name?.toLowerCase().includes(query)
+    );
+  }, [workspaces, searchQuery]);
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <Navbar />
@@ -135,9 +148,10 @@ const Dashboard = () => {
         {/* Toast / Notification Banner */}
         {actionMessage.text && (
           <div
+            role="status"
             className={`mb-6 p-4 rounded-xl border flex items-center justify-between transition-all ${
               actionMessage.type === 'error'
-                ? 'bg-red-50 border-red-200 text-red-850'
+                ? 'bg-red-50 border-red-200 text-red-800'
                 : actionMessage.type === 'info'
                 ? 'bg-blue-50 border-blue-200 text-blue-800'
                 : 'bg-emerald-50 border-emerald-200 text-emerald-800'
@@ -149,7 +163,8 @@ const Dashboard = () => {
             </div>
             <button
               onClick={() => setActionMessage({ text: '', type: '' })}
-              className="text-gray-500 hover:text-gray-700 p-1"
+              className="text-gray-500 hover:text-gray-700 p-1 rounded-md"
+              aria-label="Dismiss notification"
             >
               <FiX className="w-4 h-4" />
             </button>
@@ -158,7 +173,7 @@ const Dashboard = () => {
 
         {/* Global Error Banner */}
         {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between text-red-700">
+          <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between text-red-700">
             <div className="flex items-center space-x-2">
               <FiAlertCircle className="w-5 h-5 shrink-0" />
               <span className="text-sm font-medium">{error}</span>
@@ -175,7 +190,7 @@ const Dashboard = () => {
 
         {/* Pending Invitations Section */}
         {invitations.length > 0 && (
-          <section className="mb-8">
+          <section className="mb-8" aria-label="Pending workspace invitations">
             <div className="bg-white rounded-xl shadow-xs border border-indigo-100 overflow-hidden">
               <div className="px-6 py-4 bg-indigo-50/60 border-b border-indigo-100 flex items-center justify-between">
                 <div className="flex items-center space-x-2.5">
@@ -251,24 +266,56 @@ const Dashboard = () => {
           </section>
         )}
 
-        {/* Workspaces Section Header */}
+        {/* Workspaces Section Header & Controls */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6 gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">Your Workspaces</h1>
             <p className="text-sm text-gray-500 mt-1">
-              Select a workspace to view members or manage settings.
+              Select a workspace to write code, collaborate in real-time, or manage team access.
             </p>
           </div>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center justify-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs transition cursor-pointer"
-          >
-            <FiPlus className="w-4 h-4" />
-            <span>Create Workspace</span>
-          </button>
+          <div className="flex items-center space-x-3">
+            <button
+              onClick={() => setIsModalOpen(true)}
+              className="inline-flex items-center justify-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg shadow-xs transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+            >
+              <FiPlus className="w-4 h-4" />
+              <span>Create Workspace</span>
+            </button>
+          </div>
         </div>
 
-        {/* Loading State */}
+        {/* Search & Filter Toolbar (visible when workspaces exist) */}
+        {workspaces.length > 0 && (
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-gray-200 shadow-2xs">
+            <div className="relative flex-1 max-w-md">
+              <FiSearch className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search workspaces by name or description..."
+                className="w-full pl-9 pr-9 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-600 p-0.5 rounded-md"
+                  aria-label="Clear search"
+                >
+                  <FiX className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="text-xs text-gray-500 px-1">
+              Showing <strong className="text-gray-700">{filteredWorkspaces.length}</strong> of{' '}
+              <strong className="text-gray-700">{workspaces.length}</strong> {workspaces.length === 1 ? 'workspace' : 'workspaces'}
+            </div>
+          </div>
+        )}
+
+        {/* Loading Skeleton State */}
         {loadingWorkspaces ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3].map((i) => (
@@ -287,38 +334,53 @@ const Dashboard = () => {
             ))}
           </div>
         ) : workspaces.length === 0 ? (
-          /* Empty State */
-          <div className="bg-white rounded-2xl border border-dashed border-gray-300 p-12 text-center max-w-xl mx-auto my-6">
-            <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+          /* Empty State - No Workspaces */
+          <div className="bg-white rounded-2xl border border-dashed border-gray-300 p-12 text-center max-w-xl mx-auto my-6 shadow-2xs">
+            <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-indigo-100">
               <FiFolder className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-1">No workspaces yet</h3>
-            <p className="text-sm text-gray-500 mb-6">
-              You haven't created or joined any workspaces yet. Get started by creating your first workspace!
+            <h3 className="text-lg font-bold text-gray-900 mb-1">No workspaces yet</h3>
+            <p className="text-sm text-gray-500 mb-6 max-w-sm mx-auto">
+              Get started by creating your first collaborative workspace. Invite teammates and code together in real time.
             </p>
             <button
               onClick={() => setIsModalOpen(true)}
-              className="inline-flex items-center space-x-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg shadow-xs transition cursor-pointer"
+              className="inline-flex items-center space-x-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-lg shadow-xs transition cursor-pointer"
             >
               <FiPlus className="w-4 h-4" />
               <span>Create Your First Workspace</span>
             </button>
           </div>
+        ) : filteredWorkspaces.length === 0 ? (
+          /* Search Empty State */
+          <div className="bg-white rounded-2xl border border-dashed border-gray-300 p-10 text-center max-w-md mx-auto my-6">
+            <FiSearch className="w-8 h-8 text-gray-400 mx-auto mb-3" />
+            <h3 className="text-base font-semibold text-gray-900 mb-1">No matching workspaces</h3>
+            <p className="text-sm text-gray-500 mb-4">
+              No workspaces found matching "{searchQuery}".
+            </p>
+            <button
+              onClick={() => setSearchQuery('')}
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium rounded-lg transition cursor-pointer"
+            >
+              <span>Clear search</span>
+            </button>
+          </div>
         ) : (
           /* Workspace Cards Grid */
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {workspaces.map((ws) => {
+            {filteredWorkspaces.map((ws) => {
               const isOwner = ws.role === 'OWNER';
               return (
                 <div
                   key={ws._id}
-                  className="bg-white rounded-xl border border-gray-200 shadow-xs hover:shadow-md transition flex flex-col justify-between overflow-hidden group"
+                  className="bg-white rounded-xl border border-gray-200 shadow-2xs hover:shadow-md hover:border-gray-300 transition-all flex flex-col justify-between overflow-hidden group"
                 >
                   <div className="p-6">
                     <div className="flex items-start justify-between gap-2 mb-2">
                       <h3
                         onClick={() => navigate(`/workspaces/${ws._id}`)}
-                        className="text-lg font-semibold text-gray-900 group-hover:text-indigo-600 transition cursor-pointer line-clamp-1"
+                        className="text-lg font-bold text-gray-900 group-hover:text-indigo-600 transition cursor-pointer line-clamp-1"
                         title={ws.name}
                       >
                         {ws.name}
@@ -335,41 +397,48 @@ const Dashboard = () => {
                       </span>
                     </div>
 
-                    <p className="text-sm text-gray-500 min-h-[40px] line-clamp-2 mb-4">
+                    <p className="text-sm text-gray-500 min-h-[40px] line-clamp-2 mb-4 leading-relaxed">
                       {ws.description || 'No description provided.'}
                     </p>
 
-                    <div className="text-xs text-gray-400 space-y-1 border-t border-gray-100 pt-3">
+                    <div className="text-xs text-gray-400 space-y-1.5 border-t border-gray-100 pt-3">
                       <div className="flex items-center justify-between">
-                        <span>Created:</span>
-                        <span className="text-gray-600">
+                        <span className="flex items-center space-x-1 text-gray-500">
+                          <FiClock className="w-3.5 h-3.5" />
+                          <span>Created</span>
+                        </span>
+                        <span className="text-gray-600 font-medium">
                           {ws.createdAt ? new Date(ws.createdAt).toLocaleDateString() : 'N/A'}
                         </span>
                       </div>
                       {ws.owner && (
                         <div className="flex items-center justify-between">
-                          <span>Owner:</span>
-                          <span className="text-gray-600 font-medium">{ws.owner.name}</span>
+                          <span className="flex items-center space-x-1 text-gray-500">
+                            <FiUser className="w-3.5 h-3.5" />
+                            <span>Owner</span>
+                          </span>
+                          <span className="text-gray-700 font-medium truncate max-w-[150px]">{ws.owner.name}</span>
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <div className="px-6 py-3.5 bg-gray-50 border-t border-gray-100 flex items-center justify-between">
+                  <div className="px-6 py-3.5 bg-gray-50/75 border-t border-gray-100 flex items-center justify-between">
                     <button
                       onClick={() => navigate(`/workspaces/${ws._id}`)}
-                      className="inline-flex items-center space-x-1.5 text-sm font-medium text-indigo-600 hover:text-indigo-800 transition cursor-pointer"
+                      className="inline-flex items-center space-x-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-800 transition cursor-pointer"
                     >
                       <span>Open Workspace</span>
-                      <FiArrowRight className="w-4 h-4" />
+                      <FiArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                     </button>
 
                     {isOwner && (
                       <button
                         onClick={() => handleDeleteWorkspace(ws._id, ws.name)}
                         disabled={deletingId === ws._id}
-                        className="text-gray-400 hover:text-red-600 p-1.5 rounded-lg transition cursor-pointer"
+                        className="text-gray-400 hover:text-red-600 p-1.5 rounded-lg transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-red-500"
                         title="Delete workspace"
+                        aria-label={`Delete workspace ${ws.name}`}
                       >
                         <FiTrash2 className="w-4 h-4" />
                       </button>
